@@ -5,7 +5,7 @@ from openai import BadRequestError
 from pathlib import Path
 import json
 from tools import tools
-from functions import get_folder_structure, get_file_content, write_file_content, create_directory, edit_file_part, execute_powershell_command
+from functions import file_manager
 from config import API_KEY, SYSTEM_PROMPT
 from rich.console import Console
 from rich.markdown import Markdown
@@ -153,7 +153,7 @@ class Agent:
     def handle_view_files_tool(self, step):
         self.ui.print_tool_call(step)
 
-        folder_structure = get_folder_structure()
+        folder_structure = file_manager.get_folder_structure()
 
         self.context.add_tool_call_output(
             tool_id=step.id,
@@ -167,7 +167,7 @@ class Agent:
         file_name = step.arguments.get("file_name")
 
         try:
-            content = get_file_content(file_name)
+            content = file_manager.get_file_content(file_name)
         except Exception as e:
             content = f"Error reading file '{file_name}': {e}"
 
@@ -183,7 +183,7 @@ class Agent:
         content = step.arguments.get("content")
 
         try:
-            write_file_content(file_name, content)
+            file_manager.write_file_content(file_name, content)
             output_message = f"File '{file_name}' written successfully."
         except Exception as e:
             output_message = f"Error writing to file '{file_name}': {e}"
@@ -200,7 +200,7 @@ class Agent:
         directory_name = step.arguments.get("directory_name")
 
         try:
-            create_directory(directory_name)
+            file_manager.create_directory(directory_name)
             output_message = f"Directory '{directory_name}' created successfully."
         except Exception as e:
             output_message = f"Error creating directory '{directory_name}': {e}"
@@ -219,7 +219,7 @@ class Agent:
         new_content = step.arguments.get("content")
 
         try:
-            edit_file_part(file_name, start_line, end_line, new_content)
+            file_manager.edit_file_part(file_name, start_line, end_line, new_content)
             output_message = f"File '{file_name}' edited successfully from line {start_line} to {end_line}."    
         except Exception as e:
             output_message = f"Error editing file '{file_name}': {e}"
@@ -235,7 +235,7 @@ class Agent:
         command = step.arguments.get("command")
 
         try:
-            output = execute_powershell_command(command)
+            output = file_manager.execute_powershell_command(command)
             output_message = f"Command executed successfully. Output:\n{output}"
         except Exception as e:
             output_message = f"Error executing command '{command}': {e}"

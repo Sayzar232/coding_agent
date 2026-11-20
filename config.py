@@ -6,6 +6,8 @@ load_dotenv()
 API_KEY = os.getenv("API_KEY")
 WORKSPACE_PATH = os.getenv("WORKSPACE_PATH")
 
+MAX_FILE_SYMBOLS = 60000
+
 SYSTEM_PROMPT = """
 You are an AI programming agent. Your role is to assist developers by:
 

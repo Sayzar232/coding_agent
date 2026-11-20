@@ -8,6 +8,14 @@ file_read_tool = {
             "file_name": {
                 "type": "string",
                 "description": "Filename to read with extension"
+            },
+            "start_line": {
+                "type": "integer",
+                "description": "The line number to start reading from (1-indexed)"
+            },
+            "end_line": {
+                "type": "integer",
+                "description": "The line number to end reading at (1-indexed)"
             }
         },
         "required": ["file_name"]
