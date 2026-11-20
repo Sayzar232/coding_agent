@@ -3,8 +3,8 @@ import subprocess
 from config import WORKSPACE_PATH, MAX_FILE_SYMBOLS
 
 
-class FileManager:
-    def get_folder_structure(self, start_path=None) -> dict:
+class FunctionManager:
+    def folder_structure(self, start_path=None) -> dict:
         if start_path is None:
             start_path = WORKSPACE_PATH if WORKSPACE_PATH else os.getcwd()
 
@@ -27,37 +27,58 @@ class FileManager:
         except Exception as e:
             return f"Error accessing directory '{start_path}': {e}"
 
-    def _get_lines(self, file_path):
-        with open(file_path, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-        return lines
+    def _resolve_read_path(self, file_name):
+        """Resolve a read target and keep it inside the configured workspace."""
+        workspace = os.path.realpath(WORKSPACE_PATH or os.getcwd())
+        candidate = os.path.realpath(os.path.join(workspace, file_name))
 
-    def get_file_content(self, file_name, start_line=None, end_line=None):
-        if end_line < start_line:
-            content = "end_line must be greater than start_line"
+        try:
+            inside_workspace = os.path.commonpath((workspace, candidate)) == workspace
+        except ValueError:  # Different drives on Windows.
+            inside_workspace = False
 
+        if not inside_workspace:
+            raise PermissionError("File is outside the workspace")
+        if not os.path.isfile(candidate):
+            raise FileNotFoundError(file_name)
+        return candidate
+
+    def read(self, file_name, start_line=None, end_line=None):
         if start_line is None:
-            start_line=0
+            start_line = 0
+        if not isinstance(start_line, int) or start_line < 0:
+            return "start_line must be a non-negative integer"
+        if end_line is not None and (
+            not isinstance(end_line, int) or end_line < start_line
+        ):
+            return "end_line must be greater than or equal to start_line"
 
-        file_path = os.path.join(WORKSPACE_PATH, file_name) if WORKSPACE_PATH else file_name
         content = ""
 
         try:
-            lines = self._get_lines(file_path)
-            end_index = len(lines) if end_line is None or len(lines) < end_line else end_line
-            for count, line in enumerate(lines[start_line:end_index]):
-                line = f"{count + 1 + start_line}. {line}"
-                if content + line > MAX_FILE_SYMBOLS:
-                    break 
-                content += line
+            file_path = self._resolve_read_path(file_name)
+            # Read incrementally so a large file cannot consume unbounded memory.
+            with open(file_path, "r", encoding="utf-8") as file:
+                for line_number, line in enumerate(file):
+                    zero_based_line = line_number
+                    if zero_based_line < start_line:
+                        continue
+                    if end_line is not None and zero_based_line >= end_line:
+                        break
+                    numbered_line = f"{line_number + 1}. {line}"
+                    if len(content) + len(numbered_line) > MAX_FILE_SYMBOLS:
+                        break
+                    content += numbered_line
         except FileNotFoundError:
             content = f"File '{file_name}' not found."
+        except PermissionError:
+            content = f"Access denied: file '{file_name}' is outside the workspace."
         except Exception as e:
             content = f"Error reading file '{file_name}': {e}"
 
         return content
 
-    def write_file_content(self, file_name, content):
+    def write(self, file_name, content):
         file_path = os.path.join(WORKSPACE_PATH, file_name) if WORKSPACE_PATH else file_name
 
         try:
@@ -74,7 +95,7 @@ class FileManager:
         except Exception as e:
             raise IOError(f"Error creating directory '{directory_name}': {e}")
 
-    def edit_file_part(self, file_name, start_line, end_line, new_content):
+    def edit_file(self, file_name, start_line, end_line, new_content):
         file_path = os.path.join(WORKSPACE_PATH, file_name) if WORKSPACE_PATH else file_name
 
         if start_line < 1 or end_line < start_line:
@@ -103,7 +124,7 @@ class FileManager:
         except Exception as e:
             raise IOError(f"Error writing to file '{file_name}': {e}")
 
-    def execute_powershell_command(self, command):
+    def powershell_command(self, command):
         try:
             result = subprocess.run(
                 [
@@ -132,4 +153,4 @@ class FileManager:
         except OSError as e:
             return f"Failed to execute PowerShell command: {e}"
 
-file_manager = FileManager()
+function_manager = FunctionManager()
