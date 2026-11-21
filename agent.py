@@ -199,7 +199,7 @@ class Agent:
 
         try:
             output = self.function_manager.powershell_command(command)
-            output_message = f"Command executed successfully. Output:\n{output}"
+            output_message = output
         except Exception as e:
             output_message = f"Error executing command '{command}': {e}"
 
@@ -207,6 +207,22 @@ class Agent:
             tool_id=step.id,
             name=step.name,
             content=output_message
+        )
+
+    def handle_grep(self, step):
+        self.ui.print_tool_call(step)
+        text = step.arguments.get("text")
+        path = step.arguments.get("path")
+
+        try:
+            output = self.function_manager.grep(text, path)
+        except Exception as e:
+            output = f"Error: {e}"
+
+        self.context.add_tool_call_output(
+            tool_id=step.id,
+            name=step.name,
+            content=output
         )
 
     def handle_tools(self, response):
