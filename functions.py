@@ -153,4 +153,42 @@ class FunctionManager:
         except OSError as e:
             return f"Failed to execute PowerShell command: {e}"
 
-function_manager = FunctionManager()
+    def grep(self, text, path):
+        """Return matching lines grouped by file path, relative to the workspace."""
+        if not isinstance(text, str):
+            raise TypeError("text must be a string")
+        if not text:
+            return {}
+
+        workspace = os.path.realpath(WORKSPACE_PATH or os.getcwd())
+        search_path = os.path.realpath(os.path.join(workspace, path))
+        try:
+            if os.path.commonpath((workspace, search_path)) != workspace:
+                raise PermissionError("Search path is outside the workspace")
+        except ValueError:
+            raise PermissionError("Search path is outside the workspace")
+
+        if not os.path.exists(search_path):
+            raise FileNotFoundError(path)
+
+        result = {}
+        paths = [search_path] if os.path.isfile(search_path) else (
+            os.path.join(root, name)
+            for root, _, names in os.walk(search_path)
+            for name in names
+        )
+
+        for file_path in paths:
+            try:
+                matches = []
+                with open(file_path, "r", encoding="utf-8") as file:
+                    for line_number, line in enumerate(file, start=1):
+                        if text.casefold() in line.casefold():
+                            matches.append(f"{line_number}. {line.rstrip()}" )
+                if matches:
+                    result[os.path.relpath(file_path, workspace)] = matches
+            except (UnicodeError, OSError):
+                # Binary, unreadable, or concurrently removed files are skipped.
+                continue
+
+        return result

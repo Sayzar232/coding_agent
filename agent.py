@@ -1,63 +1,25 @@
 from google import genai
 from google.genai import types
-import os
 from openai import BadRequestError
-from pathlib import Path
+
+import os
 import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
 from tools import tools
-from functions import function_manager
+from functions import FunctionManager
 from config import API_KEY, SYSTEM_PROMPT
-from rich.console import Console
-from rich.markdown import Markdown
-from rich.panel import Panel
-from rich.table import Table
-from rich.text import Text
-
-class UI:
-    def __init__(self):
-        self.console = Console()
-
-    def print_tool_call(self, step):
-        table = Table(show_header=False, box=None, padding=(0, 1), expand=True)
-        table.add_column("Параметр", style="bright_cyan", no_wrap=True)
-        table.add_column("Значение", style="yellow", overflow="fold")
-        for key, value in step.arguments.items():
-            value = str(value)
-            if len(value) > 64:
-                value = value[:64] + "..."
-            table.add_row(str(key), value)
-        content = table if step.arguments else Text("Без параметров", style="dim")
-        self.console.print(Panel(
-            content,
-            title=f"[bold green]Вызов инструмента[/] [white]{step.name}[/]",
-            border_style="green",
-            padding=(0, 1),
-        ))
-
-    def read_user_text(self):
-        return self.console.input("[bold bright_cyan]Вы[/]> ")
-
-    def print_assistant_text(self, message):
-        self.console.print(Panel(
-            Markdown(message or ""),
-            title="[bold bright_cyan]Ассистент[/]",
-            border_style="bright_cyan",
-            padding=(1, 2),
-        ))
-
-    def print_tokens(self, context, total):
-        self.console.print(
-            f"[dim]Токены · контекст: [cyan]{context}[/cyan] · всего: [cyan]{total}[/cyan][/dim]"
-        )
+from ui import UI
 
 
+@dataclass
 class AgentTokens:
-    def __init__(self, tokens_context=0, total_tokens=0, total_output_tokens=0, total_input_tokens=0):
-        self.tokens_usage = []
-        self.tokens_context = tokens_context
-        self.total_output_tokens = total_output_tokens
-        self.total_input_tokens = total_input_tokens
-        self.total_tokens = total_tokens
+    tokens_usage: list[int] = field(default_factory=list())
+    tokens_context: int = 0
+    total_output_tokens: int = 0
+    total_input_tokens: int = 0
+    total_tokens: int = 0
 
     def __setattr__(self, name, value):
         if name == "tokens_context":
@@ -127,6 +89,7 @@ class Agent:
             "run_command": self.handle_run_command_tool
         }
         self.tokens = AgentTokens()
+        self.function_manager = FunctionManager()
 
     def request_chat(self):
         try:
@@ -153,7 +116,7 @@ class Agent:
     def handle_view_files_tool(self, step):
         self.ui.print_tool_call(step)
 
-        folder_structure = function_manager.folder_structure()
+        folder_structure = self.function_manager.folder_structure()
 
         self.context.add_tool_call_output(
             tool_id=step.id,
@@ -167,7 +130,7 @@ class Agent:
         file_name = step.arguments.get("file_name")
 
         try:
-            content = function_manager.read(file_name)
+            content = self.function_manager.read(file_name)
         except Exception as e:
             content = f"Error reading file '{file_name}': {e}"
 
@@ -183,7 +146,7 @@ class Agent:
         content = step.arguments.get("content")
 
         try:
-            function_manager.write(file_name, content)
+            self.function_manager.write(file_name, content)
             output_message = f"File '{file_name}' written successfully."
         except Exception as e:
             output_message = f"Error writing to file '{file_name}': {e}"
@@ -200,7 +163,7 @@ class Agent:
         directory_name = step.arguments.get("directory_name")
 
         try:
-            function_manager.create_directory(directory_name)
+            self.function_manager.create_directory(directory_name)
             output_message = f"Directory '{directory_name}' created successfully."
         except Exception as e:
             output_message = f"Error creating directory '{directory_name}': {e}"
@@ -219,7 +182,7 @@ class Agent:
         new_content = step.arguments.get("content")
 
         try:
-            function_manager.edit_file(file_name, start_line, end_line, new_content)
+            self.function_manager.edit_file(file_name, start_line, end_line, new_content)
             output_message = f"File '{file_name}' edited successfully from line {start_line} to {end_line}."    
         except Exception as e:
             output_message = f"Error editing file '{file_name}': {e}"
@@ -235,7 +198,7 @@ class Agent:
         command = step.arguments.get("command")
 
         try:
-            output = function_manager.powershell_command(command)
+            output = self.function_manager.powershell_command(command)
             output_message = f"Command executed successfully. Output:\n{output}"
         except Exception as e:
             output_message = f"Error executing command '{command}': {e}"
@@ -255,11 +218,7 @@ class Agent:
                 self.tools_dict[step.name](step)
 
     def run(self):
-        self.ui.console.print(Panel(
-            "[bold]AI агент для работы с проектом[/]\n[dim]Введите запрос. Для выхода нажмите Ctrl+C.[/]",
-            border_style="bright_cyan",
-            padding=(1, 2),
-        ))
+        self.ui.print_start_message()
         user_input = self.ui.read_user_text()
 
         self.context.add_user_text(user_input)

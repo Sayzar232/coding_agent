@@ -112,4 +112,24 @@ run_command_tool = {
     }
 }
 
+grep_tool = {
+    "type": "function",
+    "name": "grep",
+    "description": "Searching for matches in the project",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "text": {
+                "type": "string",
+                "description": "Text to find in the project"
+            },
+            "path":{
+                "type": "string",
+                "description": "Path to the directory to search"
+            }
+        },
+        "required": ["text"]
+    }
+}
+
 tools = [file_read_tool, directory_explore_tool, write_file_tool, create_directory_tool, edit_file_part, run_command_tool]
