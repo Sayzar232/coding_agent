@@ -1,12 +1,14 @@
 import os
 import subprocess
-from config import WORKSPACE_PATH, MAX_FILE_SYMBOLS
 
 
 class FunctionManager:
+    def __init__(self, config):
+        self.config = config
+
     def folder_structure(self, start_path=None) -> dict:
         if start_path is None:
-            start_path = WORKSPACE_PATH if WORKSPACE_PATH else os.getcwd()
+            start_path = self.config.workspace_path if self.config.workspace_path else os.getcwd()
 
         structure = {}
 
@@ -29,7 +31,7 @@ class FunctionManager:
 
     def _resolve_read_path(self, file_name):
         """Resolve a read target and keep it inside the configured workspace."""
-        workspace = os.path.realpath(WORKSPACE_PATH or os.getcwd())
+        workspace = os.path.realpath(self.config.workspace_path or os.getcwd())
         candidate = os.path.realpath(os.path.join(workspace, file_name))
 
         try:
@@ -66,7 +68,7 @@ class FunctionManager:
                     if end_line is not None and zero_based_line >= end_line:
                         break
                     numbered_line = f"{line_number + 1}. {line}"
-                    if len(content) + len(numbered_line) > MAX_FILE_SYMBOLS:
+                    if len(content) + len(numbered_line) > self.config.max_file_symbols:
                         break
                     content += numbered_line
         except FileNotFoundError:
@@ -79,7 +81,7 @@ class FunctionManager:
         return content
 
     def write(self, file_name, content):
-        file_path = os.path.join(WORKSPACE_PATH, file_name) if WORKSPACE_PATH else file_name
+        file_path = os.path.join(self.config.workspace_path, file_name) if self.config.workspace_path else file_name
 
         try:
             with open(file_path, "w", encoding="utf-8") as f:
@@ -88,7 +90,7 @@ class FunctionManager:
             raise IOError(f"Error writing to file '{file_name}': {e}")
 
     def create_directory(self, directory_name):
-        directory_path = os.path.join(WORKSPACE_PATH, directory_name) if WORKSPACE_PATH else directory_name
+        directory_path = os.path.join(self.config.workspace_path, directory_name) if self.config.workspace_path else directory_name
 
         try:
             os.makedirs(directory_path, exist_ok=True)
@@ -96,7 +98,7 @@ class FunctionManager:
             raise IOError(f"Error creating directory '{directory_name}': {e}")
 
     def edit_file(self, file_name, start_line, end_line, new_content):
-        file_path = os.path.join(WORKSPACE_PATH, file_name) if WORKSPACE_PATH else file_name
+        file_path = os.path.join(self.config.workspace_path, file_name) if self.config.workspace_path else file_name
 
         if start_line < 1 or end_line < start_line:
             raise ValueError("Expected 1 <= start_line <= end_line")
@@ -134,7 +136,7 @@ class FunctionManager:
                     "-Command",
                     command,
                 ],
-                cwd=WORKSPACE_PATH or os.getcwd(),
+                cwd=self.config.workspace_path or os.getcwd(),
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -160,7 +162,7 @@ class FunctionManager:
         if not text:
             return {}
 
-        workspace = os.path.realpath(WORKSPACE_PATH or os.getcwd())
+        workspace = os.path.realpath(self.config.workspace_path or os.getcwd())
         search_path = os.path.realpath(os.path.join(workspace, path))
         try:
             if os.path.commonpath((workspace, search_path)) != workspace:

@@ -8,9 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from tools import tools
 from functions import FunctionManager
-from config import API_KEY, SYSTEM_PROMPT
+from config import Config
 from ui import UI
 from providers import Gemini
 
@@ -40,7 +39,7 @@ class AgentTokens:
 
 
 class ToolHandler:
-    def __init__(self):
+    def __init__(self, ui: UI, function_manager: FunctionManager):
         self.tools_dict = {
             "read_file": self.read_file,
             "view_files": self.view_files,
@@ -50,8 +49,8 @@ class ToolHandler:
             "run_command": self.run_command,
             "grep": self.grep
         }
-        self.ui = UI()
-        self.function_manager = FunctionManager()
+        self.ui = ui
+        self.function_manager = function_manager
 
     def handle(self, response):
         for step in response.steps:
@@ -195,12 +194,14 @@ class ChatHistory:
 
 class Agent:
     def __init__(self):
-        self.ui = UI()
-        self.client = Gemini()
-        self.context = ChatHistory()
         self.loop = True
+        self.config = Config()
+        self.ui = UI()
+        self.client = Gemini(self.config)
+        self.context = ChatHistory()
         self.tokens = AgentTokens()
-        self.tool_handler = ToolHandler()
+        self.function_manager = FunctionManager(self.config)
+        self.tool_handler = ToolHandler(self.ui, self.function_manager)
 
     def request_chat(self):
         try:
