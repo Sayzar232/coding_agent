@@ -6,16 +6,25 @@ import os
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from tools import tools
 from functions import FunctionManager
 from config import API_KEY, SYSTEM_PROMPT
 from ui import UI
+from providers import Gemini
+
+
+@dataclass
+class FunctionOutput:
+    function_id: str | Any
+    name: str
+    content: str | Any
 
 
 @dataclass
 class AgentTokens:
-    tokens_usage: list[int] = field(default_factory=list())
+    tokens_usage: list[int] = field(default_factory=list)
     tokens_context: int = 0
     total_output_tokens: int = 0
     total_input_tokens: int = 0
@@ -28,6 +37,116 @@ class AgentTokens:
 
             self.tokens_usage.append(value)
         super().__setattr__(name, value)
+
+
+class ToolHandler:
+    def __init__(self):
+        self.tools_dict = {
+            "read_file": self.read_file,
+            "view_files": self.view_files,
+            "write_file": self.write_file,
+            "create_directory": self.create_directory,
+            "edit_file_part": self.edit_file,
+            "run_command": self.run_command,
+            "grep": self.grep
+        }
+        self.ui = UI()
+        self.function_manager = FunctionManager()
+
+    def handle(self, response):
+        for step in response.steps:
+            if step.type == "function_call":
+                if step.name not in self.tools_dict:
+                    raise ValueError(f"Unknown tool name: {step.name}")
+
+                function_output = self.tools_dict[step.name](step)
+
+        return function_output
+
+    def view_files(self, step):
+        self.ui.print_tool_call(step)
+
+        folder_structure = self.function_manager.folder_structure()
+        content = json.dumps(folder_structure)
+
+        return FunctionOutput(step.id, step.name, content)
+
+    def read_file(self, step):
+        self.ui.print_tool_call(step)
+
+        file_name = step.arguments.get("file_name")
+
+        try:
+            content = self.function_manager.read(file_name)
+        except Exception as e:
+            content = f"Error reading file '{file_name}': {e}"
+
+        return FunctionOutput(step.id, step.name, content)
+
+    def write_file(self, step):
+        self.ui.print_tool_call(step)
+        file_name = step.arguments.get("file_name")
+        content = step.arguments.get("content")
+
+        try:
+            self.function_manager.write(file_name, content)
+            output_message = f"File '{file_name}' written successfully."
+        except Exception as e:
+            output_message = f"Error writing to file '{file_name}': {e}"
+
+        return FunctionOutput(step.id, step.name, output_message)
+
+    def create_directory(self, step):
+        self.ui.print_tool_call(step)
+
+        directory_name = step.arguments.get("directory_name")
+
+        try:
+            self.function_manager.create_directory(directory_name)
+            output_message = f"Directory '{directory_name}' created successfully."
+        except Exception as e:
+            output_message = f"Error creating directory '{directory_name}': {e}"
+
+        return FunctionOutput(step.id, step.name, output_message)
+
+    def edit_file(self, step):
+        self.ui.print_tool_call(step)
+        file_name = step.arguments.get("file_name")
+        start_line = step.arguments.get("start_line")
+        end_line = step.arguments.get("end_line")
+        new_content = step.arguments.get("content")
+
+        try:
+            self.function_manager.edit_file(file_name, start_line, end_line, new_content)
+            output_message = f"File '{file_name}' edited successfully from line {start_line} to {end_line}."    
+        except Exception as e:
+            output_message = f"Error editing file '{file_name}': {e}"
+
+        return FunctionOutput(step.id, step.name, output_message)
+
+    def run_command(self, step):
+        self.ui.print_tool_call(step)
+        command = step.arguments.get("command")
+
+        try:
+            output = self.function_manager.powershell_command(command)
+            output_message = output
+        except Exception as e:
+            output_message = f"Error executing command '{command}': {e}"
+
+        return FunctionOutput(step.id, step.name, output_message)
+
+    def grep(self, step):
+        self.ui.print_tool_call(step)
+        text = step.arguments.get("text")
+        path = step.arguments.get("path")
+
+        try:
+            output = self.function_manager.grep(text, path)
+        except Exception as e:
+            output = f"Error: {e}"
+
+        return FunctionOutput(step.id, step.name, output)
 
 
 class ChatHistory:
@@ -77,33 +196,20 @@ class ChatHistory:
 class Agent:
     def __init__(self):
         self.ui = UI()
-        self.client = genai.Client(api_key=API_KEY)
+        self.client = Gemini()
         self.context = ChatHistory()
         self.loop = True
-        self.tools_dict = {
-            "read_file": self.handle_read_file_tool,
-            "view_files": self.handle_view_files_tool,
-            "write_file": self.handle_write_file_tool,
-            "create_directory": self.handle_create_directory_tool,
-            "edit_file_part": self.handle_edit_file_part_tool,
-            "run_command": self.handle_run_command_tool
-        }
         self.tokens = AgentTokens()
-        self.function_manager = FunctionManager()
+        self.tool_handler = ToolHandler()
 
     def request_chat(self):
         try:
-            response = self.client.interactions.create(
-                model="gemini-3.5-flash-lite",
-                input=self.context.history,
-                tools=tools,
-                system_instruction=SYSTEM_PROMPT
-            )
-        except BadRequestError as e:
+            output = self.client.request_chat("gemini-3.5-flash-lite", self.context.history)
+        except Exception as e:
             self.ui.console.print(f"[bold red]API error:[/] {e}")
-            self.ui.console.print(f"[dim]Details: {e.response.text}[/]")
+            self.ui.console.print(f"[dim]Details: {e}[/]")
             raise
-        return response
+        return output
 
     def _is_function_call(self, response):
         is_function_call = False
@@ -112,126 +218,6 @@ class Agent:
                 is_function_call = True
                 break
         return is_function_call
-
-    def handle_view_files_tool(self, step):
-        self.ui.print_tool_call(step)
-
-        folder_structure = self.function_manager.folder_structure()
-
-        self.context.add_tool_call_output(
-            tool_id=step.id,
-            name=step.name,
-            content=json.dumps(folder_structure)
-        )
-
-    def handle_read_file_tool(self, step):
-        self.ui.print_tool_call(step)
-
-        file_name = step.arguments.get("file_name")
-
-        try:
-            content = self.function_manager.read(file_name)
-        except Exception as e:
-            content = f"Error reading file '{file_name}': {e}"
-
-        self.context.add_tool_call_output(
-            tool_id=step.id,
-            name=step.name,
-            content=content
-        )
-
-    def handle_write_file_tool(self, step):
-        self.ui.print_tool_call(step)
-        file_name = step.arguments.get("file_name")
-        content = step.arguments.get("content")
-
-        try:
-            self.function_manager.write(file_name, content)
-            output_message = f"File '{file_name}' written successfully."
-        except Exception as e:
-            output_message = f"Error writing to file '{file_name}': {e}"
-
-        self.context.add_tool_call_output(
-            tool_id=step.id,
-            name=step.name,
-            content=output_message
-        )
-
-    def handle_create_directory_tool(self, step):
-        self.ui.print_tool_call(step)
-
-        directory_name = step.arguments.get("directory_name")
-
-        try:
-            self.function_manager.create_directory(directory_name)
-            output_message = f"Directory '{directory_name}' created successfully."
-        except Exception as e:
-            output_message = f"Error creating directory '{directory_name}': {e}"
-
-        self.context.add_tool_call_output(
-            tool_id=step.id,
-            name=step.name,
-            content=output_message
-        )
-
-    def handle_edit_file_part_tool(self, step):
-        self.ui.print_tool_call(step)
-        file_name = step.arguments.get("file_name")
-        start_line = step.arguments.get("start_line")
-        end_line = step.arguments.get("end_line")
-        new_content = step.arguments.get("content")
-
-        try:
-            self.function_manager.edit_file(file_name, start_line, end_line, new_content)
-            output_message = f"File '{file_name}' edited successfully from line {start_line} to {end_line}."    
-        except Exception as e:
-            output_message = f"Error editing file '{file_name}': {e}"
-
-        self.context.add_tool_call_output(
-            tool_id=step.id,
-            name=step.name,
-            content=output_message
-        )
-
-    def handle_run_command_tool(self, step):
-        self.ui.print_tool_call(step)
-        command = step.arguments.get("command")
-
-        try:
-            output = self.function_manager.powershell_command(command)
-            output_message = output
-        except Exception as e:
-            output_message = f"Error executing command '{command}': {e}"
-
-        self.context.add_tool_call_output(
-            tool_id=step.id,
-            name=step.name,
-            content=output_message
-        )
-
-    def handle_grep(self, step):
-        self.ui.print_tool_call(step)
-        text = step.arguments.get("text")
-        path = step.arguments.get("path")
-
-        try:
-            output = self.function_manager.grep(text, path)
-        except Exception as e:
-            output = f"Error: {e}"
-
-        self.context.add_tool_call_output(
-            tool_id=step.id,
-            name=step.name,
-            content=output
-        )
-
-    def handle_tools(self, response):
-        for step in response.steps:
-            if step.type == "function_call":
-                if step.name not in self.tools_dict:
-                    raise ValueError(f"Unknown tool name: {step.name}")
-
-                self.tools_dict[step.name](step)
 
     def run(self):
         self.ui.print_start_message()
@@ -256,4 +242,9 @@ class Agent:
                 user_input = self.ui.read_user_text()
                 self.context.add_user_text(user_input)
 
-            self.handle_tools(response)
+            output = self.tool_handler.handle(response)
+            self.context.add_tool_call_output(
+                tool_id=output.function_id,
+                name=output.name,
+                content=output.content
+            )
