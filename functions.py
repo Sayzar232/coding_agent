@@ -6,7 +6,7 @@ class FunctionManager:
     def __init__(self, config):
         self.config = config
 
-    def folder_structure(self, start_path=None) -> dict:
+    def folder_structure(self, start_path: str | None = None) -> dict:
         if start_path is None:
             start_path = self.config.workspace_path if self.config.workspace_path else os.getcwd()
 
@@ -29,7 +29,7 @@ class FunctionManager:
         except Exception as e:
             return f"Error accessing directory '{start_path}': {e}"
 
-    def _resolve_read_path(self, file_name):
+    def _resolve_read_path(self, file_name: str) -> str:
         """Resolve a read target and keep it inside the configured workspace."""
         workspace = os.path.realpath(self.config.workspace_path or os.getcwd())
         candidate = os.path.realpath(os.path.join(workspace, file_name))
@@ -45,7 +45,7 @@ class FunctionManager:
             raise FileNotFoundError(file_name)
         return candidate
 
-    def read(self, file_name, start_line=None, end_line=None):
+    def read(self, file_name: str, start_line: int | None = None, end_line: int | None = None) -> str:
         if start_line is None:
             start_line = 0
         if not isinstance(start_line, int) or start_line < 0:
@@ -80,7 +80,7 @@ class FunctionManager:
 
         return content
 
-    def write(self, file_name, content):
+    def write(self, file_name: str, content: str):
         file_path = os.path.join(self.config.workspace_path, file_name) if self.config.workspace_path else file_name
 
         try:
@@ -89,7 +89,7 @@ class FunctionManager:
         except Exception as e:
             raise IOError(f"Error writing to file '{file_name}': {e}")
 
-    def create_directory(self, directory_name):
+    def create_directory(self, directory_name: str):
         directory_path = os.path.join(self.config.workspace_path, directory_name) if self.config.workspace_path else directory_name
 
         try:
@@ -97,7 +97,13 @@ class FunctionManager:
         except Exception as e:
             raise IOError(f"Error creating directory '{directory_name}': {e}")
 
-    def edit_file(self, file_name, start_line, end_line, new_content):
+    def edit_file(
+            self, 
+            file_name: str, 
+            start_line: int, 
+            end_line: int, 
+            new_content: str
+        ):
         file_path = os.path.join(self.config.workspace_path, file_name) if self.config.workspace_path else file_name
 
         if start_line < 1 or end_line < start_line:
@@ -126,7 +132,7 @@ class FunctionManager:
         except Exception as e:
             raise IOError(f"Error writing to file '{file_name}': {e}")
 
-    def powershell_command(self, command):
+    def powershell_command(self, command: str) -> str:
         try:
             result = subprocess.run(
                 [
@@ -155,7 +161,7 @@ class FunctionManager:
         except OSError as e:
             return f"Failed to execute PowerShell command: {e}"
 
-    def grep(self, text, path):
+    def grep(self, text: str, path: str) -> dict:
         """Return matching lines grouped by file path, relative to the workspace."""
         if not isinstance(text, str):
             raise TypeError("text must be a string")

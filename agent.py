@@ -1,6 +1,4 @@
-from google import genai
-from google.genai import types
-from openai import BadRequestError
+from google.genai.interactions import Interaction, Step
 
 import os
 import json
@@ -29,7 +27,7 @@ class AgentTokens:
     total_input_tokens: int = 0
     total_tokens: int = 0
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any):
         if name == "tokens_context":
             if not isinstance(value, int):
                 raise ValueError(f"{name} must be an integer.")
@@ -52,7 +50,7 @@ class ToolHandler:
         self.ui = ui
         self.function_manager = function_manager
 
-    def handle(self, response):
+    def handle(self, response: Interaction) -> FunctionOutput:
         for step in response.steps:
             if step.type == "function_call":
                 if step.name not in self.tools_dict:
@@ -62,7 +60,7 @@ class ToolHandler:
 
         return function_output
 
-    def view_files(self, step):
+    def view_files(self, step: Step) -> FunctionOutput:
         self.ui.print_tool_call(step)
 
         folder_structure = self.function_manager.folder_structure()
@@ -70,7 +68,7 @@ class ToolHandler:
 
         return FunctionOutput(step.id, step.name, content)
 
-    def read_file(self, step):
+    def read_file(self, step: Step) -> FunctionOutput:
         self.ui.print_tool_call(step)
 
         file_name = step.arguments.get("file_name")
@@ -82,7 +80,7 @@ class ToolHandler:
 
         return FunctionOutput(step.id, step.name, content)
 
-    def write_file(self, step):
+    def write_file(self, step: Step) -> FunctionOutput:
         self.ui.print_tool_call(step)
         file_name = step.arguments.get("file_name")
         content = step.arguments.get("content")
@@ -95,7 +93,7 @@ class ToolHandler:
 
         return FunctionOutput(step.id, step.name, output_message)
 
-    def create_directory(self, step):
+    def create_directory(self, step: Step) -> FunctionOutput:
         self.ui.print_tool_call(step)
 
         directory_name = step.arguments.get("directory_name")
@@ -108,7 +106,7 @@ class ToolHandler:
 
         return FunctionOutput(step.id, step.name, output_message)
 
-    def edit_file(self, step):
+    def edit_file(self, step: Step) -> FunctionOutput:
         self.ui.print_tool_call(step)
         file_name = step.arguments.get("file_name")
         start_line = step.arguments.get("start_line")
@@ -123,7 +121,7 @@ class ToolHandler:
 
         return FunctionOutput(step.id, step.name, output_message)
 
-    def run_command(self, step):
+    def run_command(self, step: Step) -> FunctionOutput:
         self.ui.print_tool_call(step)
         command = step.arguments.get("command")
 
@@ -135,7 +133,7 @@ class ToolHandler:
 
         return FunctionOutput(step.id, step.name, output_message)
 
-    def grep(self, step):
+    def grep(self, step: Step) -> FunctionOutput:
         self.ui.print_tool_call(step)
         text = step.arguments.get("text")
         path = step.arguments.get("path")
@@ -152,13 +150,13 @@ class ChatHistory:
     def __init__(self):
         self.history = []
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: int | Any):
         return self.history[key]
 
     def __iter__(self):
         return iter(self.history)
 
-    def add_user_text(self, other):
+    def add_user_text(self, other: str | Any):
         prompt = {
             "type": "user_input",
             "content": [
@@ -170,7 +168,7 @@ class ChatHistory:
         }
         self.history.append(prompt)
 
-    def add_tool_call_output(self, tool_id, name, content):
+    def add_tool_call_output(self, tool_id: str | Any, name: str, content: str | Any):
         self.history.append(
             {
                 "type": "function_result",
@@ -185,10 +183,10 @@ class ChatHistory:
             }
         )
 
-    def add(self, item):
+    def add(self, item: Any):
         self.history.append(item)
 
-    def extend(self, items):
+    def extend(self, items: Any):
         self.history.extend(items)
 
 
@@ -203,7 +201,7 @@ class Agent:
         self.function_manager = FunctionManager(self.config)
         self.tool_handler = ToolHandler(self.ui, self.function_manager)
 
-    def request_chat(self):
+    def request_chat(self) -> Interaction:
         try:
             output = self.client.request_chat("gemini-3.5-flash-lite", self.context.history)
         except Exception as e:
@@ -212,7 +210,7 @@ class Agent:
             raise
         return output
 
-    def _is_function_call(self, response):
+    def _is_function_call(self, response) -> bool:
         is_function_call = False
         for step in response.steps:
             if step.type == "function_call":
