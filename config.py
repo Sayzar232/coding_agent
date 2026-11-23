@@ -10,6 +10,7 @@ class Config:
     api_key: str = os.getenv("API_KEY")
     workspace_path: str = os.getenv("WORKSPACE_PATH")
     max_file_symbols: int = 60000
+    base_url: str = os.getenv("BASE_URL")
 
     system_prompt: str = """
     You are an AI programming agent. Your role is to assist developers by:
