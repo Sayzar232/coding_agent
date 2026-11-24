@@ -10,7 +10,7 @@ from functions import FunctionManager
 from config import Config
 from ui import UI
 from providers import Gemini, OpenAi
-from history import ChatHistory, ChatHistoryOpenAi
+from history import ChatHistory
 
 
 @dataclass

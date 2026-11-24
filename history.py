@@ -2,7 +2,7 @@ import json
 from typing import Any
 
 
-class ChatHistoryOpenAi:
+class ChatHistory:
     """Build input items in the format expected by the OpenAI Responses API."""
 
     def __init__(self):
@@ -32,50 +32,6 @@ class ChatHistoryOpenAi:
             "name": name,
             "output": content,
         })
-
-    def add(self, item: Any):
-        self.history.append(item)
-
-    def extend(self, items: Any):
-        self.history.extend(items)
-
-
-class ChatHistory:
-    def __init__(self):
-        self.history = []
-
-    def __getitem__(self, key: int | Any):
-        return self.history[key]
-
-    def __iter__(self):
-        return iter(self.history)
-
-    def add_user_text(self, other: str | Any):
-        prompt = {
-            "type": "user_input",
-            "content": [
-                {
-                    "type": "text",
-                    "text": other
-                }
-            ]
-        }
-        self.history.append(prompt)
-
-    def add_tool_call_output(self, tool_id: str | Any, name: str, content: str | Any):
-        self.history.append(
-            {
-                "type": "function_result",
-                "name": name,
-                "call_id": tool_id,
-                "result": [
-                    {
-                        "type": "text",
-                        "text": content
-                    }
-                ]
-            }
-        )
 
     def add(self, item: Any):
         self.history.append(item)
