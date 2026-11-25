@@ -16,6 +16,11 @@ from dataclasses import dataclass, field
 from tools import tools
 from config import Config
 from history import format_to_gemini
+from responses import (
+    ResponseOutput,
+    FunctionCall,
+    Usage
+)
 
 
 class Gemini:
@@ -39,58 +44,37 @@ class Gemini:
 
     @staticmethod
     def format_request(request: Interaction) -> Response:
-        """Convert a Gemini Interaction into an OpenAI Responses API object."""
-        output = []
+        model = str(request.model)
+        message = request.output_text
+        response_id = request.id
 
-        if request.output_text:
-            output.append(ResponseOutputMessage(
-                id=f"{request.id or 'gemini'}_message",
-                role="assistant",
-                status="completed",
-                type="message",
-                content=[ResponseOutputText(
-                    text=request.output_text,
-                    type="output_text",
-                    annotations=[],
-                )],
-            ))
+        usage = Usage(
+            input_tokens=request.usage.total_input_tokens,
+            cached_input_tokens=request.usage.total_cached_tokens,
+            output_tokens=request.usage.total_output_tokens,
+            total_tokens=request.usage.total_tokens,
+            id=request.id
+        )
 
-        gemini_steps = request.steps or []
-        for step in gemini_steps:
-            if step.type != "function_call":
-                continue
-            output.append(ResponseFunctionToolCall(
-                id=step.id,
-                call_id=step.id,
-                name=step.name,
-                arguments=json.dumps(step.arguments, ensure_ascii=False),
-                type="function_call",
-                status="completed",
-            ))
+        function_calls = []
+        for step in request.steps:
+            if step.type == "function_call":
+                call_id = step.id
+                name = step.name
+                arguments = step.arguments
+                function_calls.append(FunctionCall(
+                    call_id=call_id,
+                    name=name,
+                    arguments=arguments,
+                    request_id=response_id
+                ))
 
-        gemini_usage = request.usage
-        usage = None
-        if gemini_usage is not None:
-            input_tokens = gemini_usage.total_input_tokens or 0
-            output_tokens = gemini_usage.total_output_tokens or 0
-            usage = ResponseUsage(
-                input_tokens=input_tokens,
-                input_tokens_details={"cached_tokens": gemini_usage.total_cached_tokens or 0},
-                output_tokens=output_tokens,
-                output_tokens_details={"reasoning_tokens": gemini_usage.total_thought_tokens or 0},
-                total_tokens=gemini_usage.total_tokens or input_tokens + output_tokens,
-            )
-
-        return Response(
-            id=request.id or "",
-            created_at=0,
-            model=request.model or "",
-            object="response",
-            output=output,
-            parallel_tool_calls=False,
-            tools=[],
-            status="completed",
+        return ResponseOutput(
+            function_calls=function_calls,
+            output_text=message,
+            model=model,
             usage=usage,
+            id=response_id
         )
 
 
@@ -110,3 +94,6 @@ class OpenAi:
         except BadRequestError as e:
             raise
         return response
+
+    def format_request(request: Response):
+        pass
