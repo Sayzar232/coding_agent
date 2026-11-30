@@ -50,12 +50,9 @@ class ChatHistory:
         self.history.extend(items)
 
 
-def format_to_gemini(history: list):
-    """Convert OpenAI Responses API input items to Gemini Interactions items.
-
-    Supports user/assistant messages, function calls, and function results. Items
-    already in the Gemini Interactions format are passed through unchanged.
-    """
+def format_to_gemini(history: list | ChatHistory):
+    """Convert ChatHistory items to Gemini Interactions input steps."""
+    items = history.history if isinstance(history, ChatHistory) else history
     gemini_history = []
 
     def text_parts(content: Any, accepted_types: set[str]) -> list[dict[str, str]]:
@@ -66,62 +63,45 @@ def format_to_gemini(history: list):
 
         parts = []
         for part in content:
-            if not isinstance(part, dict):
-                continue
-            part_type = part.get("type")
-            text = part.get("text")
-            if part_type in accepted_types and isinstance(text, str):
-                parts.append({"type": "text", "text": text})
+            if isinstance(part, dict) and part.get("type") in accepted_types and isinstance(part.get("text"), str):
+                parts.append({"type": "text", "text": part["text"]})
         return parts
 
-    for item in history:
-        # Gemini Interactions returns SDK Step objects. Convert those to the
-        # dictionary shape handled below before validating the history item.
+    for item in items:
         if not isinstance(item, dict) and hasattr(item, "model_dump"):
             item = item.model_dump(mode="json", exclude_none=True)
-
         if not isinstance(item, dict):
-            raise TypeError("History items must be dictionaries")
+            raise TypeError("History items must be dictionaries or Gemini step objects")
 
         item_type = item.get("type")
         role = item.get("role")
 
-        if item_type == "thought":
-            # Internal reasoning steps are not valid user-supplied history items.
-            continue
-        elif item_type in {"user_input", "model_output", "function_result"}:
+        # Keep native Gemini steps as they were returned by the API.
+        if item_type in {"user_input", "model_output", "text", "thought", "function_result"}:
             gemini_history.append(item)
-        elif item_type == "function_call" and "call_id" not in item:
-            # Gemini Interactions function calls are already in the target shape.
-            gemini_history.append(item)
-        elif role in {"user", "assistant"}:
-            accepted = {"input_text", "text"} if role == "user" else {"output_text", "text"}
-            content = text_parts(item.get("content", []), accepted)
+        elif item_type == "user" or role == "user":
+            content = text_parts(item.get("content", ""), {"input_text", "text"})
             if content:
-                gemini_history.append({
-                    "type": "user_input" if role == "user" else "model_output",
-                    "content": content,
-                })
-        elif item_type == "function_call":
-            arguments = item.get("arguments", {})
-            if isinstance(arguments, str):
-                try:
-                    arguments = json.loads(arguments)
-                except json.JSONDecodeError as exc:
-                    raise ValueError("Function call arguments must be valid JSON") from exc
+                gemini_history.append({"type": "user_input", "content": content})
+        elif item_type == "assistant" or role == "assistant":
+            content = text_parts(item.get("content", ""), {"output_text", "text"})
+            if content:
+                gemini_history.append({"type": "text", "text": "".join(part["text"] for part in content)})
+        elif item_type == "tool_call":
             gemini_history.append({
                 "type": "function_call",
                 "id": item.get("call_id") or item.get("id"),
                 "name": item["name"],
-                "arguments": arguments,
+                "arguments": item.get("arguments", {}),
             })
-        elif item_type == "function_call_output":
-            output = item.get("output", "")
+        elif item_type == "function_call":
+            gemini_history.append(item)
+        elif item_type in {"tool_call_result", "function_call_output"}:
             gemini_history.append({
                 "type": "function_result",
                 "call_id": item.get("call_id"),
                 "name": item.get("name", ""),
-                "result": [{"type": "text", "text": str(output)}],
+                "result": text_parts(item.get("output", ""), {"text", "output_text"}),
             })
         else:
             raise ValueError(f"Unsupported history item format: {item_type or role!r}")
