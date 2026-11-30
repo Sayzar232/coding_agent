@@ -1,6 +1,7 @@
 import json
 from typing import Any
 
+# ai history types: user_text, model_text, function_call, function_output,
 
 class ChatHistory:
     """Build input items in the format expected by the OpenAI Responses API."""
@@ -14,20 +15,29 @@ class ChatHistory:
     def __iter__(self):
         return iter(self.history)
 
-    def add_user_text(self, other: str | Any):
+    def add_user_message(self, other: str | Any):
         self.history.append({
-            "role": "user",
-            "content": [{
-                "type": "input_text",
-                "text": other,
-            }],
+            "type": "user",
+            "content": other
         })
 
-    def add_tool_call_output(self, tool_id: str | Any, name: str, content: str | Any):
-        # The Responses API associates a tool result with its call_id; the
-        # function name is kept in the signature to match ChatHistory's API.
+    def add_assistant_message(self, other: str | Any):
         self.history.append({
-            "type": "function_call_output",
+            "type": "assistant",
+            "content": other
+        })
+
+    def add_tool_call(self, tool_id: str | Any, name: str, arguments: dict):
+        self.history.append({
+            "type": "tool_call",
+            "call_id": tool_id,
+            "name": name,
+            "arguments": arguments,
+        })
+
+    def add_tool_call_result(self, tool_id: str | Any, name: str, content: str | Any):
+        self.history.append({
+            "type": "tool_call_result",
             "call_id": tool_id,
             "name": name,
             "output": content,
@@ -65,13 +75,21 @@ def format_to_gemini(history: list):
         return parts
 
     for item in history:
+        # Gemini Interactions returns SDK Step objects. Convert those to the
+        # dictionary shape handled below before validating the history item.
+        if not isinstance(item, dict) and hasattr(item, "model_dump"):
+            item = item.model_dump(mode="json", exclude_none=True)
+
         if not isinstance(item, dict):
             raise TypeError("History items must be dictionaries")
 
         item_type = item.get("type")
         role = item.get("role")
 
-        if item_type in {"user_input", "model_output", "function_result"}:
+        if item_type == "thought":
+            # Internal reasoning steps are not valid user-supplied history items.
+            continue
+        elif item_type in {"user_input", "model_output", "function_result"}:
             gemini_history.append(item)
         elif item_type == "function_call" and "call_id" not in item:
             # Gemini Interactions function calls are already in the target shape.
