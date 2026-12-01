@@ -1,6 +1,4 @@
-from google.genai.interactions import Interaction, Step
-
-import os
+﻿import os
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,6 +9,7 @@ from config import Config
 from ui import UI
 from providers import Gemini, OpenAi
 from history import ChatHistory
+from responses import FunctionCall, ResponseOutput
 
 
 @dataclass
@@ -51,25 +50,26 @@ class ToolHandler:
         self.ui = ui
         self.function_manager = function_manager
 
-    def handle(self, response: Interaction) -> FunctionOutput:
-        for step in response.steps:
-            if step.type == "function_call":
-                if step.name not in self.tools_dict:
-                    raise ValueError(f"Unknown tool name: {step.name}")
+    def handle(self, response: ResponseOutput) -> list[FunctionOutput]:
+        outputs = []
+        for call in response.function_calls or []:
+            if call.name not in self.tools_dict:
+                raise ValueError(f"Unknown tool name: {call.name}")
 
-                function_output = self.tools_dict[step.name](step)
+            # Tool methods consume the same fields as provider function-call steps.
+            outputs.append(self.tools_dict[call.name](call))
 
-        return function_output
+        return outputs
 
-    def view_files(self, step: Step) -> FunctionOutput:
+    def view_files(self, step: FunctionCall) -> FunctionOutput:
         self.ui.print_tool_call(step)
 
         folder_structure = self.function_manager.folder_structure()
         content = json.dumps(folder_structure)
 
-        return FunctionOutput(step.id, step.name, content)
+        return FunctionOutput(step.call_id, step.name, content)
 
-    def read_file(self, step: Step) -> FunctionOutput:
+    def read_file(self, step: FunctionCall) -> FunctionOutput:
         self.ui.print_tool_call(step)
 
         file_name = step.arguments.get("file_name")
@@ -79,9 +79,9 @@ class ToolHandler:
         except Exception as e:
             content = f"Error reading file '{file_name}': {e}"
 
-        return FunctionOutput(step.id, step.name, content)
+        return FunctionOutput(step.call_id, step.name, content)
 
-    def write_file(self, step: Step) -> FunctionOutput:
+    def write_file(self, step: FunctionCall) -> FunctionOutput:
         self.ui.print_tool_call(step)
         file_name = step.arguments.get("file_name")
         content = step.arguments.get("content")
@@ -92,9 +92,9 @@ class ToolHandler:
         except Exception as e:
             output_message = f"Error writing to file '{file_name}': {e}"
 
-        return FunctionOutput(step.id, step.name, output_message)
+        return FunctionOutput(step.call_id, step.name, output_message)
 
-    def create_directory(self, step: Step) -> FunctionOutput:
+    def create_directory(self, step: FunctionCall) -> FunctionOutput:
         self.ui.print_tool_call(step)
 
         directory_name = step.arguments.get("directory_name")
@@ -105,9 +105,9 @@ class ToolHandler:
         except Exception as e:
             output_message = f"Error creating directory '{directory_name}': {e}"
 
-        return FunctionOutput(step.id, step.name, output_message)
+        return FunctionOutput(step.call_id, step.name, output_message)
 
-    def edit_file(self, step: Step) -> FunctionOutput:
+    def edit_file(self, step: FunctionCall) -> FunctionOutput:
         self.ui.print_tool_call(step)
         file_name = step.arguments.get("file_name")
         start_line = step.arguments.get("start_line")
@@ -120,9 +120,9 @@ class ToolHandler:
         except Exception as e:
             output_message = f"Error editing file '{file_name}': {e}"
 
-        return FunctionOutput(step.id, step.name, output_message)
+        return FunctionOutput(step.call_id, step.name, output_message)
 
-    def run_command(self, step: Step) -> FunctionOutput:
+    def run_command(self, step: FunctionCall) -> FunctionOutput:
         self.ui.print_tool_call(step)
         command = step.arguments.get("command")
 
@@ -132,9 +132,9 @@ class ToolHandler:
         except Exception as e:
             output_message = f"Error executing command '{command}': {e}"
 
-        return FunctionOutput(step.id, step.name, output_message)
+        return FunctionOutput(step.call_id, step.name, output_message)
 
-    def grep(self, step: Step) -> FunctionOutput:
+    def grep(self, step: FunctionCall) -> FunctionOutput:
         self.ui.print_tool_call(step)
         text = step.arguments.get("text")
         path = step.arguments.get("path")
@@ -144,7 +144,7 @@ class ToolHandler:
         except Exception as e:
             output = f"Error: {e}"
 
-        return FunctionOutput(step.id, step.name, output)
+        return FunctionOutput(step.call_id, step.name, output)
 
 
 class Agent:
@@ -158,7 +158,7 @@ class Agent:
         self.function_manager = FunctionManager(self.config)
         self.tool_handler = ToolHandler(self.ui, self.function_manager)
 
-    def request_chat(self) -> Interaction:
+    def request_chat(self) -> ResponseOutput:
         try:
             output = self.client.request_chat("gemini-3.5-flash-lite", self.context.history)
         except Exception as e:
@@ -167,28 +167,33 @@ class Agent:
             raise
         return output
 
-    def _is_function_call(self, response) -> bool:
-        is_function_call = False
-        for step in response.steps:
-            if step.type == "function_call":
-                is_function_call = True
-                break
-        return is_function_call
+    def _is_function_call(self, response: ResponseOutput) -> bool:
+        return bool(response.function_calls)
 
     def run(self):
         self.ui.print_start_message()
         user_input = self.ui.read_user_text()
 
-        self.context.add_user_text(user_input)
+        self.context.add_user_message(user_input)
 
         while self.loop:
             response = self.request_chat()
             self.tokens.tokens_context = response.usage.total_tokens
 
-            self.context.extend(response.steps)
+            self.context.extend(response.interactions)
 
             message = response.output_text
             self.ui.print_assistant_text(message)
+
+            if self._is_function_call(response):
+                outputs = self.tool_handler.handle(response)
+                for output in outputs:
+                    self.context.add_tool_call_result(
+                        tool_id=output.function_id,
+                        name=output.name,
+                        content=output.content
+                    )
+                continue
 
             if not self._is_function_call(response):
                 self.ui.print_tokens(
@@ -196,11 +201,4 @@ class Agent:
                     sum(self.tokens.tokens_usage),
                 )
                 user_input = self.ui.read_user_text()
-                self.context.add_user_text(user_input)
-
-            output = self.tool_handler.handle(response)
-            self.context.add_tool_call_output(
-                tool_id=output.function_id,
-                name=output.name,
-                content=output.content
-            )
+                self.context.add_user_message(user_input)

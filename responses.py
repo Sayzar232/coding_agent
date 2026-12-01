@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -24,5 +25,7 @@ class ResponseOutput:
     output_text: str
     model: str
     usage: Usage
+    provider_response: Any = None
+    interactions: list = None
     created_at: float = None
     id: str = None

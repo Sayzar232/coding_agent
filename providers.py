@@ -3,13 +3,7 @@ import json
 from google import genai
 from google.genai import types
 from openai import BadRequestError, Client
-from openai.types.responses import (
-    Response,
-    ResponseFunctionToolCall,
-    ResponseOutputMessage,
-    ResponseOutputText,
-    ResponseUsage,
-)
+from openai.types.responses import Response
 from google.genai.interactions import Interaction
 from dataclasses import dataclass, field
 
@@ -28,7 +22,7 @@ class Gemini:
         self.config = config
         self.client = genai.Client(api_key=config.api_key)
 
-    def request_chat(self, model: str, history: list) -> Interaction:
+    def request_chat(self, model: str, history: list) -> ResponseOutput:
         history = format_to_gemini(history)
         try:
             response = self.client.interactions.create(
@@ -39,8 +33,8 @@ class Gemini:
             )
         except BadRequestError as e:
             raise
-        openai_format = self.format_request(response)
-        return openai_format
+        right_format = self.format_request(response)
+        return right_format
 
     @staticmethod
     def format_request(request: Interaction) -> Response:
@@ -74,6 +68,7 @@ class Gemini:
             output_text=message,
             model=model,
             usage=usage,
+            interactions=request.steps,
             id=response_id
         )
 

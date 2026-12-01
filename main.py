@@ -3,12 +3,8 @@ from agent import Agent
 
 def main():
     agent = Agent()
-    try:
-        agent.run()
-    except KeyboardInterrupt:
-        print("Программа прервана пользователем.")
-    except Exception as e:
-        print(f"Произошла ошибка: {e}")
+
+    agent.run()
 
 
 if __name__ == "__main__":
