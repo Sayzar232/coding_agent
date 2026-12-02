@@ -88,7 +88,43 @@ class OpenAi:
             )
         except BadRequestError as e:
             raise
-        return response
+        return self.format_request(response)
 
-    def format_request(request: Response):
-        pass
+    @staticmethod
+    def format_request(request: Response) -> ResponseOutput:
+        """Convert an OpenAI Responses API result to the common response format."""
+        response_usage = request.usage
+        input_details = response_usage.input_tokens_details if response_usage else None
+        usage = Usage(
+            input_tokens=response_usage.input_tokens if response_usage else 0,
+            cached_input_tokens=(input_details.cached_tokens if input_details else 0) or 0,
+            output_tokens=response_usage.output_tokens if response_usage else 0,
+            total_tokens=response_usage.total_tokens if response_usage else 0,
+            id=request.id,
+        )
+
+        function_calls = []
+        for item in request.output:
+            if item.type != "function_call":
+                continue
+
+            arguments = item.arguments
+            if isinstance(arguments, str):
+                arguments = json.loads(arguments)
+            function_calls.append(FunctionCall(
+                call_id=item.call_id,
+                name=item.name,
+                arguments=arguments,
+                request_id=request.id,
+            ))
+
+        return ResponseOutput(
+            function_calls=function_calls,
+            output_text=request.output_text or "",
+            model=request.model,
+            usage=usage,
+            provider_response=request,
+            interactions=request.output,
+            created_at=request.created_at,
+            id=request.id,
+        )
