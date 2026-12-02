@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from tools import tools
 from config import Config
-from history import format_to_gemini
+from history import format_to_gemini, format_to_openai
 from responses import (
     ResponseOutput,
     FunctionCall,
@@ -79,6 +79,7 @@ class OpenAi:
         self.client = Client(api_key=config.api_key, base_url=config.base_url)
 
     def request_chat(self, model: str, history: list):
+        history = format_to_openai(history)
         try:
             response = self.client.responses.create(
                 model=model,
