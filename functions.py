@@ -142,7 +142,7 @@ class FunctionManager:
                     "-Command",
                     command,
                 ],
-                cwd=self.config.workspace_path or os.getcwd(),
+                cwd=self.config.workspace_path,
                 capture_output=True,
                 text=True,
                 timeout=30,

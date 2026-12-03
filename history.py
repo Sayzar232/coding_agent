@@ -171,7 +171,11 @@ def format_to_openai(history: list | ChatHistory):
                 "call_id": item.get("call_id"),
                 "output": output,
             })
-        elif item_type in {"text", "thought"}:
+        # Provider-internal reasoning is not conversation content and should
+        # not be forwarded as an assistant message to another provider.
+        elif item_type in {"reasoning", "thought"}:
+            continue
+        elif item_type == "text":
             content = text_content(item.get("text", ""), output=True)
             if content:
                 openai_history.append({"role": "assistant", "content": content})

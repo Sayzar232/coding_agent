@@ -152,7 +152,7 @@ class Agent:
         self.loop = True
         self.config = Config()
         self.ui = UI()
-        self.client = Gemini(self.config)
+        self.client = OpenAi(self.config)
         self.context = ChatHistory()
         self.tokens = AgentTokens()
         self.function_manager = FunctionManager(self.config)
@@ -160,12 +160,26 @@ class Agent:
 
     def request_chat(self) -> ResponseOutput:
         try:
-            output = self.client.request_chat("gemini-3.5-flash-lite", self.context.history)
+            output = self.client.request_chat("deepseek-v4.1-flash:cxb", self.context.history)
         except Exception as e:
             self.ui.console.print(f"[bold red]API error:[/] {e}")
             self.ui.console.print(f"[dim]Details: {e}[/]")
             raise
         return output
+
+    def handle_model_output(self, response: ResponseOutput):
+        if response.output_text:
+            self.context.add_assistant_message(response.output_text)
+
+        for call in response.function_calls or []:
+            if call.name not in self.tool_handler.tools_dict:
+                raise ValueError(f"Unknown tool name: {call.name}")
+
+            self.context.add_tool_call(
+                tool_id=call.call_id,
+                name=call.name,
+                arguments=call.arguments
+            )
 
     def _is_function_call(self, response: ResponseOutput) -> bool:
         return bool(response.function_calls)
@@ -180,7 +194,7 @@ class Agent:
             response = self.request_chat()
             self.tokens.tokens_context = response.usage.total_tokens
 
-            self.context.extend(response.interactions)
+            self.handle_model_output(response)
 
             message = response.output_text
             self.ui.print_assistant_text(message)
