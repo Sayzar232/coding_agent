@@ -152,7 +152,7 @@ class Agent:
         self.loop = True
         self.config = Config()
         self.ui = UI()
-        self.client = OpenAi(self.config)
+        self.client = Gemini(self.config)
         self.context = ChatHistory()
         self.tokens = AgentTokens()
         self.function_manager = FunctionManager(self.config)
@@ -160,7 +160,7 @@ class Agent:
 
     def request_chat(self) -> ResponseOutput:
         try:
-            output = self.client.request_chat("deepseek-v4.1-flash:cxb", self.context.history)
+            output = self.client.request_chat("gemini-3.5-flash-lite", self.context)
         except Exception as e:
             self.ui.console.print(f"[bold red]API error:[/] {e}")
             self.ui.console.print(f"[dim]Details: {e}[/]")
