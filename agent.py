@@ -10,6 +10,7 @@ from ui import UI
 from providers import Gemini, OpenAi
 from history import ChatHistory
 from responses import FunctionCall, ResponseOutput
+from models import models
 
 
 @dataclass
@@ -34,6 +35,12 @@ class AgentTokens:
 
             self.tokens_usage.append(value)
         super().__setattr__(name, value)
+
+
+class Model:
+    def __init__(self, name: str, provider: str):
+        self.name = name
+        self.provider = provider
 
 
 class ToolHandler:
@@ -157,10 +164,11 @@ class Agent:
         self.tokens = AgentTokens()
         self.function_manager = FunctionManager(self.config)
         self.tool_handler = ToolHandler(self.ui, self.function_manager)
+        self.model = Model(name="gemini-3.5-flash-lite", provider="google")
 
     def request_chat(self) -> ResponseOutput:
         try:
-            output = self.client.request_chat("gemini-3.5-flash-lite", self.context)
+            output = self.client.request_chat(self.model.name, self.context)
         except Exception as e:
             self.ui.console.print(f"[bold red]API error:[/] {e}")
             self.ui.console.print(f"[dim]Details: {e}[/]")
@@ -184,9 +192,38 @@ class Agent:
     def _is_function_call(self, response: ResponseOutput) -> bool:
         return bool(response.function_calls)
 
+    def change_provider(self, provider_name: str):
+        if provider_name.lower() == "google":
+            self.client = Gemini(self.config)
+        elif provider_name.lower() == "plusvibe":
+            self.client = OpenAi(self.config)
+        else:
+            raise ValueError(f"Unknown provider: {provider_name}")
+
+    def check_for_commands(self, text: str):
+        if text.startswith("/model"):
+            providers_list = list(models.keys())
+            print("Available providers:\n")
+            for num, provider in enumerate(providers_list, start=1):
+                print(f"{num}. {provider}")
+            selected_provider_index = int(input("\nSelect a provider by number: ")) - 1
+            selected_provider = providers_list[selected_provider_index]
+            models_list = models[selected_provider]
+            print("Available models:\n")
+            for num, model in enumerate(models_list, start=1):
+                print(f"{num}. {model}")
+            selected_model_index = int(input("\nSelect a model by number: ")) - 1
+            selected_model = models_list[selected_model_index]
+            self.change_provider(selected_provider)
+            self.model = Model(name=selected_model, provider=selected_provider)
+
     def run(self):
         self.ui.print_start_message()
         user_input = self.ui.read_user_text()
+
+        while user_input.startswith("/"):
+            self.check_for_commands(user_input)
+            user_input = self.ui.read_user_text()
 
         self.context.add_user_message(user_input)
 
