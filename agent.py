@@ -38,9 +38,14 @@ class AgentTokens:
 
 
 class Model:
-    def __init__(self, name: str, provider: str):
+    def __init__(self, name: str, provider: Any, history: ChatHistory):
         self.name = name
         self.provider = provider
+        self.history = history
+
+    def request_chat(self) -> ResponseOutput:
+        output = self.provider.request_chat(self.name, self.history)
+        return output
 
 
 class Commands:
@@ -176,12 +181,12 @@ class Agent:
         self.tokens = AgentTokens()
         self.function_manager = FunctionManager(self.config)
         self.tool_handler = ToolHandler(self.ui, self.function_manager)
-        self.model = Model(name="gemini-3.5-flash-lite", provider="google")
+        self.model = Model(name="gemini-3.5-flash-lite", provider=Gemini(self.config), history=self.context)
         self.commands = Commands(self.ui)
 
     def request_chat(self) -> ResponseOutput:
         try:
-            output = self.client.request_chat(self.model.name, self.context)
+            output = self.model.request_chat()
         except Exception as e:
             self.ui.console.print(f"[bold red]API error:[/] {e}")
             self.ui.console.print(f"[dim]Details: {e}[/]")
@@ -218,7 +223,7 @@ class Agent:
         if selection:
             provider, model = selection
             self.change_provider(provider)
-            self.model = Model(name=model, provider=provider)
+            self.model = Model(name=model, provider=self.client, history=self.context)
 
     def run(self):
         self.ui.print_start_message()
