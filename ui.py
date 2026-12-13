@@ -50,3 +50,41 @@ class UI:
             border_style="bright_cyan",
             padding=(1, 2),
         ))
+
+    def select_model(self, providers: dict[str, list[str]]) -> tuple[str, str]:
+        self.console.print(Panel(
+            Text("Сначала выберите провайдера, затем модель", style="dim"),
+            title="[bold]Смена модели[/]",
+            border_style="blue",
+        ))
+        provider = self._select_option("Провайдер", list(providers))
+        model = self._select_option("Модель", providers[provider])
+        self.console.print(Panel(
+            f"[bold green]✓[/] Выбрана модель [bold]{model}[/]\n[dim]Провайдер: {provider}[/]",
+            border_style="green",
+            padding=(0, 1),
+        ))
+        return provider, model
+
+    def _select_option(self, title: str, options: list[str]) -> str:
+        table = Table(show_header=True, header_style="bold cyan", expand=True, border_style="bright_blue")
+        table.add_column("#", style="bold yellow", justify="right", width=4)
+        table.add_column(title, style="white")
+        for number, option in enumerate(options, start=1):
+            table.add_row(str(number), option)
+        self.console.print(Panel(
+            table,
+            title=f"[bold bright_cyan]{title}[/]",
+            border_style="bright_cyan",
+            padding=(0, 1),
+        ))
+
+        while True:
+            answer = self.console.input(f"[bold bright_cyan]Выберите {title.lower()}[/] [dim](номер)[/]: ")
+            try:
+                selected = int(answer) - 1
+                if 0 <= selected < len(options):
+                    return options[selected]
+            except ValueError:
+                pass
+            self.console.print(f"[bold red]Введите число от 1 до {len(options)}.[/]")
