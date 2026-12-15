@@ -74,7 +74,7 @@ class Gemini:
             id=response_id
         )
 
-    def format_history(history: ChatHistory):
+    def format_history(self, history: ChatHistory):
         gemini_history = []
         if not isinstance(history, ChatHistory):
             raise TypeError("Expected a ChatHistory instance")

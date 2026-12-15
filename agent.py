@@ -38,14 +38,42 @@ class AgentTokens:
 
 
 class Model:
-    def __init__(self, name: str, provider: Any, history: ChatHistory):
+    def __init__(self, name: str, provider: Any):
         self.name = name
         self.provider = provider
-        self.history = history
+        self.history = ChatHistory()
 
     def request_chat(self) -> ResponseOutput:
         output = self.provider.request_chat(self.name, self.history)
         return output
+
+    def change_model(self, name: str = None, provider: Any = None):
+        if name:
+            self.name = name
+        if provider:
+            self.provider = provider
+
+    def add_user_message(self, content: str | Any):
+        self.history.add_user_message(content)
+
+    def record_response(self, response: ResponseOutput):
+        if response.output_text:
+            self.history.add_assistant_message(response.output_text)
+
+        for call in response.function_calls or []:
+            self.history.add_tool_call(
+                tool_id=call.call_id,
+                name=call.name,
+                arguments=call.arguments,
+            )
+
+    def add_tool_call_results(self, outputs: list[FunctionOutput]):
+        for output in outputs:
+            self.history.add_tool_call_result(
+                tool_id=output.function_id,
+                name=output.name,
+                content=output.content,
+            )
 
 
 class Commands:
@@ -177,11 +205,10 @@ class Agent:
         self.config = Config()
         self.ui = UI()
         self.client = Gemini(self.config)
-        self.context = ChatHistory()
         self.tokens = AgentTokens()
         self.function_manager = FunctionManager(self.config)
         self.tool_handler = ToolHandler(self.ui, self.function_manager)
-        self.model = Model(name="gemini-3.5-flash-lite", provider=Gemini(self.config), history=self.context)
+        self.model = Model(name="gemini-3.5-flash-lite", provider=Gemini(self.config))
         self.commands = Commands(self.ui)
 
     def request_chat(self) -> ResponseOutput:
@@ -193,28 +220,14 @@ class Agent:
             raise
         return output
 
-    def handle_model_output(self, response: ResponseOutput):
-        if response.output_text:
-            self.context.add_assistant_message(response.output_text)
-
-        for call in response.function_calls or []:
-            if call.name not in self.tool_handler.tools_dict:
-                raise ValueError(f"Unknown tool name: {call.name}")
-
-            self.context.add_tool_call(
-                tool_id=call.call_id,
-                name=call.name,
-                arguments=call.arguments
-            )
-
     def _is_function_call(self, response: ResponseOutput) -> bool:
         return bool(response.function_calls)
 
     def change_provider(self, provider_name: str):
         if provider_name.lower() == "google":
-            self.client = Gemini(self.config)
+            self.model.change_model(provider=Gemini(self.config))
         elif provider_name.lower() == "plusvibe":
-            self.client = OpenAi(self.config)
+            self.model.change_model(provider=OpenAi(self.config))
         else:
             raise ValueError(f"Unknown provider: {provider_name}")
 
@@ -223,7 +236,7 @@ class Agent:
         if selection:
             provider, model = selection
             self.change_provider(provider)
-            self.model = Model(name=model, provider=self.client, history=self.context)
+            self.model.change_model(name=model, provider=self.client)
 
     def run(self):
         self.ui.print_start_message()
@@ -233,25 +246,20 @@ class Agent:
             self.handle_command(user_input)
             user_input = self.ui.read_user_text()
 
-        self.context.add_user_message(user_input)
+        self.model.add_user_message(user_input)
 
         while self.loop:
             response = self.request_chat()
             self.tokens.tokens_context = response.usage.total_tokens
 
-            self.handle_model_output(response)
+            self.model.record_response(response)
 
             message = response.output_text
             self.ui.print_assistant_text(message)
 
             if self._is_function_call(response):
                 outputs = self.tool_handler.handle(response)
-                for output in outputs:
-                    self.context.add_tool_call_result(
-                        tool_id=output.function_id,
-                        name=output.name,
-                        content=output.content
-                    )
+                self.model.add_tool_call_results(outputs)
                 continue
 
             if not self._is_function_call(response):
@@ -265,4 +273,4 @@ class Agent:
                     self.handle_command(user_input)
                     user_input = self.ui.read_user_text()
 
-                self.context.add_user_message(user_input)
+                self.model.add_user_message(user_input)
