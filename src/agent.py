@@ -4,13 +4,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from functions import FunctionManager
-from config import Config
-from ui import UI
-from providers import Gemini, OpenAi
-from history import ChatHistory
-from responses import FunctionCall, ResponseOutput
-from models import models
+from src.functions import FunctionManager
+from src.config import Config
+from src.ui import UI
+from src.providers import Gemini, OpenAi
+from src.history import ChatHistory
+from src.responses import FunctionCall, ResponseOutput
+from src.models import models
 
 
 @dataclass

@@ -8,11 +8,11 @@ from openai.types.responses import Response
 from google.genai.interactions import Interaction
 from dataclasses import dataclass, field
 
-import history
-from tools import tools
-from config import Config
-from history import ChatHistory
-from responses import (
+import src.history as history
+from src.tools import tools
+from src.config import Config
+from src.history import ChatHistory
+from src.responses import (
     ResponseOutput,
     FunctionCall,
     Usage
