@@ -44,7 +44,11 @@ class Model:
         self.history = ChatHistory()
 
     def request_chat(self) -> ResponseOutput:
-        output = self.provider.request_chat(self.name, self.history)
+        try:
+            output = self.provider.request_chat(self.name, self.history)
+        except Exception as e:
+            raise
+        self.record_response(output)
         return output
 
     def change_model(self, name: str = None, provider: Any = None):
@@ -251,8 +255,6 @@ class Agent:
         while self.loop:
             response = self.request_chat()
             self.tokens.tokens_context = response.usage.total_tokens
-
-            self.model.record_response(response)
 
             message = response.output_text
             self.ui.print_assistant_text(message)
